@@ -1,0 +1,24 @@
+{
+  "name": "dazbot-mechade",
+  "version": "2.0.0",
+  "description": "DazBot — Bot WhatsApp focus statuts (Auto-like, View-Only, Anti-Delete, Blocklist) prêt pour Render Free + Supabase. Multi-instance via BOT_ID.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@distube/ytdl-core": "^4.16.12",
+    "@supabase/supabase-js": "^2.100.1",
+    "@whiskeysockets/baileys": "^7.0.0-rc.9",
+    "@xaviabot/fb-downloader": "^1.0.14",
+    "axios": "^1.15.0",
+    "dotenv": "^17.4.1",
+    "express": "^5.2.1",
+    "node-cache": "^5.1.2",
+    "pino": "^9.0.0",
+    "qrcode": "^1.5.4",
+    "yt-search": "^2.13.1"
+  },
+  "author": "",
+  "license": "ISC"
+}
