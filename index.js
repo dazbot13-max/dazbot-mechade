@@ -118,14 +118,18 @@ async function connectToWhatsApp() {
     const socket = makeWASocket({
         version,
         logger,
-        printQRInTerminal: !config.usePairingCode,
+        // printQRInTerminal est déprécié + coûteux côté Render Free. On utilise /pair.
         auth: {
             creds: state.creds,
             keys: makeCacheableSignalKeyStore(state.keys, logger)
         },
         msgRetryCounterCache,
-        generateHighQualityLinkPreview: true,
+        // Désactivé : génère des previews HTTP coûteux sur 0.1 vCPU.
+        generateHighQualityLinkPreview: false,
         markOnlineOnConnect: false,
+        // Sync history initial désactivé → bot prêt plus vite après pairing
+        // et pas de gros traitement crypto au boot.
+        syncFullHistory: false,
         keepAliveIntervalMs: 25_000,
         connectTimeoutMs: 120_000,
         retryRequestDelayMs: 2000,
@@ -229,18 +233,19 @@ async function connectToWhatsApp() {
 
     socket.ev.on('messages.upsert', async (m) => {
         try {
-            // Tracker uniquement les vrais messages texte/média envoyés par le bot
+            // Tracker uniquement les vrais messages texte/média envoyés par le bot.
+            // On évite Object.keys() qui est cher : on regarde juste si une clé connue est présente.
+            const TRACKED_TYPES = ['conversation', 'extendedTextMessage', 'imageMessage', 'videoMessage', 'audioMessage', 'documentMessage'];
             for (const msg of m.messages) {
-                if (msg.key.fromMe && msg.key.remoteJid && msg.key.id) {
-                    const msgType = Object.keys(msg.message || {}).find(k =>
-                        ['conversation', 'extendedTextMessage', 'imageMessage', 'videoMessage', 'audioMessage', 'documentMessage'].includes(k)
-                    );
-                    if (msgType) trackBotMessage(msg.key.remoteJid, msg.key.id);
+                if (!msg.key.fromMe || !msg.key.remoteJid || !msg.key.id || !msg.message) continue;
+                for (const t of TRACKED_TYPES) {
+                    if (msg.message[t]) { trackBotMessage(msg.key.remoteJid, msg.key.id); break; }
                 }
             }
 
-            // Capturer les messages pour l'Anti-Delete AVANT tout traitement
-            await antiDelete.handleUpsert(socket, m, dazState);
+            // Capturer pour l'Anti-Delete : fire-and-forget (pas await) — le caching n'a
+            // pas besoin de bloquer le traitement des commandes ni des statuts.
+            antiDelete.handleUpsert(socket, m, dazState).catch(() => {});
 
             const msg = m.messages[0];
             if (!msg || !msg.message) return;
@@ -290,10 +295,7 @@ async function connectToWhatsApp() {
                     if (msgTime < (botStartTime - thirtyMinutes)) return;
                 } else {
                     const fiveMinutes = 5 * 60;
-                    if (msgTime < (botStartTime - fiveMinutes)) {
-                        console.log(`[FILTER] Ignoré commande ancienne (${msg.key.id}) - Ecart: ${botStartTime - msgTime}s`);
-                        return;
-                    }
+                    if (msgTime < (botStartTime - fiveMinutes)) return;
                 }
             }
 
