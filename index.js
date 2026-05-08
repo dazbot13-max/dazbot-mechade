@@ -564,6 +564,65 @@ async function connectToWhatsApp() {
                         const menuText = `╭──⟪ ${branding} ⟫──╮\n├ ߷ ᴘʀéғɪxᴇ    : ${currentPrefix}\n├ ߷ ᴏᴡɴᴇʀ      : ${ownerLabel}\n├ ߷ ᴜᴘᴛɪᴍᴇ     : ${uptime}\n├ ߷ ᴅᴀᴛᴇ       : ${date}\n├ ߷ ʜᴇᴜʀᴇ      : ${heure}\n├ ߷ ᴠᴇʀsɪᴏɴ    : 2.0.0\n╰──────────────────╯\n\n╭───⟪ ᴄᴀᴛéɢᴏʀɪᴇs ⟫───╮\n├ ߷ 1 • ᴄᴏɴғɪɢᴜʀᴀᴛɪᴏɴ\n├ ߷ 2 • sᴛᴀᴛᴜᴛs\n├ ߷ 3 • ʙʟᴏᴄᴋʟɪsᴛ\n├ ߷ 4 • ᴀɴᴛɪ-ᴅᴇʟᴇᴛᴇ\n├ ߷ 5 • ᴛéʟéᴄʜᴀʀɢᴇᴍᴇɴᴛ\n├ ߷ 6 • ɢʀᴏᴜᴘᴇ\n├ ߷ 7 • sʏsᴛèᴍᴇ\n├ ߷ 8 • ᴠᴜᴇ ᴜɴɪQᴜᴇ\n╰───────────────────╯\n\n💡 *${currentPrefix}menu <numéro>* ᴘᴏᴜʀ ᴠᴏɪʀ ʟᴇs ᴄᴏᴍᴍᴀɴᴅᴇs\n\n> ©️ ${year} ${branding}`;
                         await socket.sendMessage(targetChat, { text: menuText }, { quoted: msg });
                     }
+                } else if (cmd === 'help' || cmd === 'aide' || cmd === 'guide') {
+                    const p = currentPrefix;
+                    const branding = config.botBranding || 'DAZBOT';
+                    const helpText =
+`📘 *GUIDE ${branding}*
+
+Toutes les commandes commencent par *${p}*.
+
+━━━ 🟢 *STATUTS* ━━━
+• *${p}dazstatus on* → liker auto les statuts
+• *${p}dazstatus off* → arrêter de liker
+• *${p}dazview on* → juste voir (sans liker)
+• *${p}dazview off* → mode normal
+• *${p}dazemoji 🔥* → toujours réagir avec 🔥
+• *${p}dazemoji off* → emojis aléatoires
+
+━━━ 🚫 *BLOCKLIST* ━━━
+Pour ignorer le statut de quelqu'un :
+• *${p}dazblock 22912345678* → bloquer
+• *${p}dazblock list* → voir les bloqués
+• *${p}dazblock remove 22912345678* → débloquer
+• *${p}dazblock clear* → tout vider
+
+━━━ 🔁 *ANTI-DELETE* ━━━
+Récupère les messages/statuts supprimés :
+• *${p}antidelete on* → messages privés/groupes
+• *${p}antidelete off* → désactiver
+• *${p}antidelete statut on* → statuts supprimés
+• *${p}antidelete statut off* → désactiver
+• *${p}antidelete* → voir l'état actuel
+
+━━━ 📥 *TÉLÉCHARGER* ━━━
+• *${p}fb <lien>* → vidéo Facebook
+• *${p}tiktok <lien>* → vidéo TikTok
+• *${p}yt <recherche>* → audio YouTube
+• *${p}ytv <recherche>* → vidéo YouTube
+• *${p}ss <url>* → screenshot d'un site
+
+━━━ 👁️ *VUE UNIQUE* ━━━
+Réponds à une vue unique avec :
+• *${p}vv* → la révéler dans le chat
+• *${p}vv2* → l'envoyer dans ton inbox
+• *${p}nice* → l'envoyer à l'admin
+
+━━━ 👥 *GROUPE* ━━━
+• *${p}tagall <message>* → mentionner tous
+
+━━━ ⚙️ *SYSTÈME* ━━━
+• *${p}ping* → latence du bot
+• *${p}host* → infos serveur
+• *${p}clear* → effacer messages du bot
+• *${p}setprefix !* → changer le préfixe
+• *${p}dazconnect on/off* → notifs co/déco
+• *${p}menu* → menu visuel par catégories
+
+💡 *Astuce* : tape juste *${p}menu <numéro>* (ex: *${p}menu 2*) pour le détail d'une catégorie.
+
+> ©️ ${branding}`;
+                    await socket.sendMessage(targetChat, { text: helpText }, { quoted: msg });
                 }
 
                 // --- DOWNLOADER COMMANDS ---
