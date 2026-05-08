@@ -118,14 +118,18 @@ async function connectToWhatsApp() {
     const socket = makeWASocket({
         version,
         logger,
-        printQRInTerminal: !config.usePairingCode,
+        // printQRInTerminal est déprécié + coûteux côté Render Free. On utilise /pair.
         auth: {
             creds: state.creds,
             keys: makeCacheableSignalKeyStore(state.keys, logger)
         },
         msgRetryCounterCache,
-        generateHighQualityLinkPreview: true,
+        // Désactivé : génère des previews HTTP coûteux sur 0.1 vCPU.
+        generateHighQualityLinkPreview: false,
         markOnlineOnConnect: false,
+        // Sync history initial désactivé → bot prêt plus vite après pairing
+        // et pas de gros traitement crypto au boot.
+        syncFullHistory: false,
         keepAliveIntervalMs: 25_000,
         connectTimeoutMs: 120_000,
         retryRequestDelayMs: 2000,
@@ -229,18 +233,19 @@ async function connectToWhatsApp() {
 
     socket.ev.on('messages.upsert', async (m) => {
         try {
-            // Tracker uniquement les vrais messages texte/média envoyés par le bot
+            // Tracker uniquement les vrais messages texte/média envoyés par le bot.
+            // On évite Object.keys() qui est cher : on regarde juste si une clé connue est présente.
+            const TRACKED_TYPES = ['conversation', 'extendedTextMessage', 'imageMessage', 'videoMessage', 'audioMessage', 'documentMessage'];
             for (const msg of m.messages) {
-                if (msg.key.fromMe && msg.key.remoteJid && msg.key.id) {
-                    const msgType = Object.keys(msg.message || {}).find(k =>
-                        ['conversation', 'extendedTextMessage', 'imageMessage', 'videoMessage', 'audioMessage', 'documentMessage'].includes(k)
-                    );
-                    if (msgType) trackBotMessage(msg.key.remoteJid, msg.key.id);
+                if (!msg.key.fromMe || !msg.key.remoteJid || !msg.key.id || !msg.message) continue;
+                for (const t of TRACKED_TYPES) {
+                    if (msg.message[t]) { trackBotMessage(msg.key.remoteJid, msg.key.id); break; }
                 }
             }
 
-            // Capturer les messages pour l'Anti-Delete AVANT tout traitement
-            await antiDelete.handleUpsert(socket, m, dazState);
+            // Capturer pour l'Anti-Delete : fire-and-forget (pas await) — le caching n'a
+            // pas besoin de bloquer le traitement des commandes ni des statuts.
+            antiDelete.handleUpsert(socket, m, dazState).catch(() => {});
 
             const msg = m.messages[0];
             if (!msg || !msg.message) return;
@@ -290,10 +295,7 @@ async function connectToWhatsApp() {
                     if (msgTime < (botStartTime - thirtyMinutes)) return;
                 } else {
                     const fiveMinutes = 5 * 60;
-                    if (msgTime < (botStartTime - fiveMinutes)) {
-                        console.log(`[FILTER] Ignoré commande ancienne (${msg.key.id}) - Ecart: ${botStartTime - msgTime}s`);
-                        return;
-                    }
+                    if (msgTime < (botStartTime - fiveMinutes)) return;
                 }
             }
 
@@ -562,6 +564,65 @@ async function connectToWhatsApp() {
                         const menuText = `╭──⟪ ${branding} ⟫──╮\n├ ߷ ᴘʀéғɪxᴇ    : ${currentPrefix}\n├ ߷ ᴏᴡɴᴇʀ      : ${ownerLabel}\n├ ߷ ᴜᴘᴛɪᴍᴇ     : ${uptime}\n├ ߷ ᴅᴀᴛᴇ       : ${date}\n├ ߷ ʜᴇᴜʀᴇ      : ${heure}\n├ ߷ ᴠᴇʀsɪᴏɴ    : 2.0.0\n╰──────────────────╯\n\n╭───⟪ ᴄᴀᴛéɢᴏʀɪᴇs ⟫───╮\n├ ߷ 1 • ᴄᴏɴғɪɢᴜʀᴀᴛɪᴏɴ\n├ ߷ 2 • sᴛᴀᴛᴜᴛs\n├ ߷ 3 • ʙʟᴏᴄᴋʟɪsᴛ\n├ ߷ 4 • ᴀɴᴛɪ-ᴅᴇʟᴇᴛᴇ\n├ ߷ 5 • ᴛéʟéᴄʜᴀʀɢᴇᴍᴇɴᴛ\n├ ߷ 6 • ɢʀᴏᴜᴘᴇ\n├ ߷ 7 • sʏsᴛèᴍᴇ\n├ ߷ 8 • ᴠᴜᴇ ᴜɴɪQᴜᴇ\n╰───────────────────╯\n\n💡 *${currentPrefix}menu <numéro>* ᴘᴏᴜʀ ᴠᴏɪʀ ʟᴇs ᴄᴏᴍᴍᴀɴᴅᴇs\n\n> ©️ ${year} ${branding}`;
                         await socket.sendMessage(targetChat, { text: menuText }, { quoted: msg });
                     }
+                } else if (cmd === 'help' || cmd === 'aide' || cmd === 'guide') {
+                    const p = currentPrefix;
+                    const branding = config.botBranding || 'DAZBOT';
+                    const helpText =
+`📘 *GUIDE ${branding}*
+
+Toutes les commandes commencent par *${p}*.
+
+━━━ 🟢 *STATUTS* ━━━
+• *${p}dazstatus on* → liker auto les statuts
+• *${p}dazstatus off* → arrêter de liker
+• *${p}dazview on* → juste voir (sans liker)
+• *${p}dazview off* → mode normal
+• *${p}dazemoji 🔥* → toujours réagir avec 🔥
+• *${p}dazemoji off* → emojis aléatoires
+
+━━━ 🚫 *BLOCKLIST* ━━━
+Pour ignorer le statut de quelqu'un :
+• *${p}dazblock 22912345678* → bloquer
+• *${p}dazblock list* → voir les bloqués
+• *${p}dazblock remove 22912345678* → débloquer
+• *${p}dazblock clear* → tout vider
+
+━━━ 🔁 *ANTI-DELETE* ━━━
+Récupère les messages/statuts supprimés :
+• *${p}antidelete on* → messages privés/groupes
+• *${p}antidelete off* → désactiver
+• *${p}antidelete statut on* → statuts supprimés
+• *${p}antidelete statut off* → désactiver
+• *${p}antidelete* → voir l'état actuel
+
+━━━ 📥 *TÉLÉCHARGER* ━━━
+• *${p}fb <lien>* → vidéo Facebook
+• *${p}tiktok <lien>* → vidéo TikTok
+• *${p}yt <recherche>* → audio YouTube
+• *${p}ytv <recherche>* → vidéo YouTube
+• *${p}ss <url>* → screenshot d'un site
+
+━━━ 👁️ *VUE UNIQUE* ━━━
+Réponds à une vue unique avec :
+• *${p}vv* → la révéler dans le chat
+• *${p}vv2* → l'envoyer dans ton inbox
+• *${p}nice* → l'envoyer à l'admin
+
+━━━ 👥 *GROUPE* ━━━
+• *${p}tagall <message>* → mentionner tous
+
+━━━ ⚙️ *SYSTÈME* ━━━
+• *${p}ping* → latence du bot
+• *${p}host* → infos serveur
+• *${p}clear* → effacer messages du bot
+• *${p}setprefix !* → changer le préfixe
+• *${p}dazconnect on/off* → notifs co/déco
+• *${p}menu* → menu visuel par catégories
+
+💡 *Astuce* : tape juste *${p}menu <numéro>* (ex: *${p}menu 2*) pour le détail d'une catégorie.
+
+> ©️ ${branding}`;
+                    await socket.sendMessage(targetChat, { text: helpText }, { quoted: msg });
                 }
 
                 // --- DOWNLOADER COMMANDS ---
